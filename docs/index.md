@@ -14,6 +14,7 @@ Use the Databricks Terraform provider to interact with almost all of [Databricks
 Compute resources
 
 * Deploy [databricks_cluster](resources/cluster.md) on selected [databricks_node_type](data-sources/node_type.md)
+* Use [single-node clusters](guides/single-node-clusters.md) for driver-only workloads (cluster, job, pipeline)
 * Schedule automated [databricks_job](resources/job.md)
 * Control cost and data access with [databricks_cluster_policy](resources/cluster_policy.md)
 * Speedup job & cluster startup with [databricks_instance_pool](resources/instance_pool.md)

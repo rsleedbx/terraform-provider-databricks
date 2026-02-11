@@ -709,6 +709,58 @@ func TestZeroWorkers(t *testing.T) {
 	})
 }
 
+func TestZeroWorkersWithoutSingleNode(t *testing.T) {
+	// num_workers = 0 without spark_conf singleNode should still send NumWorkers to the API
+	// (fixes warning/drift when user sets num_workers = 0 with only custom_tags etc.)
+	qa.ResourceFixture{
+		MockWorkspaceClientFunc: func(w *mocks.MockWorkspaceClient) {
+			e := w.GetMockPipelinesAPI().EXPECT()
+			e.Create(mock.Anything, mock.MatchedBy(func(r pipelines.CreatePipeline) bool {
+				if len(r.Clusters) != 1 || r.Clusters[0].NumWorkers != 0 {
+					return false
+				}
+				for _, f := range r.Clusters[0].ForceSendFields {
+					if f == "NumWorkers" {
+						return true
+					}
+				}
+				return false
+			})).Return(&pipelines.CreatePipelineResponse{
+				PipelineId: "abcd",
+			}, nil)
+			e.Get(mock.Anything, pipelines.GetPipelineRequest{
+				PipelineId: "abcd",
+			}).Return(&pipelines.GetPipelineResponse{
+				PipelineId: "abcd",
+				Name:       "test-pipeline",
+				State:      pipelines.PipelineStateRunning,
+				Spec:       &basicPipelineSpec,
+			}, nil).Once()
+			e.Get(mock.Anything, pipelines.GetPipelineRequest{
+				PipelineId: "abcd",
+			}).Return(&pipelines.GetPipelineResponse{
+				PipelineId: "abcd",
+				Name:       "test-pipeline",
+				State:      pipelines.PipelineStateRunning,
+				Spec:       &basicPipelineSpec,
+			}, nil).Once()
+		},
+		Create:   true,
+		Resource: ResourcePipeline(),
+		HCL: `name = "test-pipeline"
+		cluster {
+		  label = "default"
+		  num_workers = 0
+		  custom_tags = {
+		    cluster_type = "default"
+		  }
+		}
+		`,
+	}.ApplyAndExpectData(t, map[string]any{
+		"id": "abcd",
+	})
+}
+
 func TestAutoscaling(t *testing.T) {
 	qa.ResourceFixture{
 		MockWorkspaceClientFunc: func(w *mocks.MockWorkspaceClient) {

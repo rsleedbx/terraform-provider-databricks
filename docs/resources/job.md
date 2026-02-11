@@ -76,6 +76,36 @@ resource "databricks_job" "this" {
 }
 ```
 
+### Single-node job cluster
+
+To run a job on a single-node cluster (driver only, no worker nodes), set `num_workers = 0` in the job cluster's `new_cluster` block. The provider sends this value to the API. The platform may require `spark_conf` with `spark.databricks.cluster.profile = "singleNode"` for the backend to accept 0 workers; if you see an error such as "NumWorkers could be 0 only for SingleNode clusters", add that `spark_conf`. Optionally set `spark.master = "local[*]"` for full parity with Databricks single-node behavior. See [Single-node clusters](../guides/single-node-clusters.md) for an overview across resources.
+
+```hcl
+resource "databricks_job" "single_node" {
+  name = "Single-node job"
+
+  job_cluster {
+    job_cluster_key = "single_node"
+    new_cluster {
+      spark_version = data.databricks_spark_version.latest_lts.id
+      node_type_id  = data.databricks_node_type.smallest.id
+      num_workers   = 0
+      spark_conf = {
+        "spark.databricks.cluster.profile" = "singleNode"
+      }
+    }
+  }
+
+  task {
+    task_key        = "main"
+    job_cluster_key = "single_node"
+    notebook_task {
+      notebook_path = databricks_notebook.this.path
+    }
+  }
+}
+```
+
 ## Argument Reference
 
 The resource supports the following arguments:
@@ -83,7 +113,7 @@ The resource supports the following arguments:
 * `name` - (Optional) An optional name for the job. The default value is Untitled.
 * `description` - (Optional) An optional description for the job. The maximum length is 1024 characters in UTF-8 encoding.
 * `task` - (Optional) A list of task specification that the job will execute. See [task Configuration Block](#task-configuration-block) below.
-* `job_cluster` - (Optional) A list of job [databricks_cluster](cluster.md) specifications that can be shared and reused by tasks of this job. Libraries cannot be declared in a shared job cluster. You must declare dependent libraries in task settings. *Multi-task syntax*
+* `job_cluster` - (Optional) A list of job [databricks_cluster](cluster.md) specifications that can be shared and reused by tasks of this job. Libraries cannot be declared in a shared job cluster. You must declare dependent libraries in task settings. For a single-node cluster (driver only), set `num_workers = 0` in `new_cluster` and see [Single-node job cluster](#single-node-job-cluster). *Multi-task syntax*
 * `schedule` - (Optional) An optional periodic schedule for this job. The default behavior is that the job runs when triggered by clicking Run Now in the Jobs UI or sending an API request to runNow. See [schedule Configuration Block](#schedule-configuration-block) below.
 * `trigger` - (Optional) The conditions that triggers the job to start. See [trigger Configuration Block](#trigger-configuration-block) below.
 * `continuous`- (Optional) Configuration block to configure pause status. See [continuous Configuration Block](#continuous-configuration-block).
@@ -408,6 +438,8 @@ resource "databricks_job" "this" {
   * `autotermination_minutes` - isn't supported
   * `is_pinned` - isn't supported
   * `workload_type` - isn't supported
+
+  For a single-node cluster, set `num_workers = 0`; the platform may require `spark_conf = { "spark.databricks.cluster.profile" = "singleNode" }`. See [Single-node job cluster](#single-node-job-cluster).
 
 ### schedule Configuration Block
 

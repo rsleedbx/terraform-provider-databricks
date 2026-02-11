@@ -21,15 +21,22 @@ import (
 // DefaultTimeout is the default amount of time that Terraform will wait when creating, updating and deleting pipelines.
 const DefaultTimeout = 20 * time.Minute
 
-func adjustForceSendFields(clusterList *[]pipelines.PipelineCluster) {
+func adjustForceSendFields(clusterList *[]pipelines.PipelineCluster, d *schema.ResourceData) {
 	for i := range *clusterList {
 		cluster := &((*clusterList)[i])
 		// TF Go SDK doesn't differentiate between the default and not set values.
 		// If nothing is specified, DLT creates a cluster with enhanced autoscaling
 		// from 1 to 5 nodes, which is different than sending a request for zero workers.
-		// The solution here is to look for the Spark configuration to determine
-		// if the user only wants a single node cluster (only master, no workers).
-		if cluster.SparkConf["spark.databricks.cluster.profile"] == "singleNode" {
+		// Add NumWorkers to ForceSendFields when the user explicitly sets num_workers = 0
+		// or when single-node profile is set in spark_conf.
+		// Use GetOkExists so that num_workers = 0 is detected (GetOk returns false for zero value).
+		key := fmt.Sprintf("cluster.%d.num_workers", i)
+		explicitZero := false
+		if v, ok := d.GetOkExists(key); ok && v.(int) == 0 {
+			explicitZero = true
+		}
+		singleNode := cluster.SparkConf != nil && cluster.SparkConf["spark.databricks.cluster.profile"] == "singleNode"
+		if explicitZero || singleNode {
 			cluster.ForceSendFields = append(cluster.ForceSendFields, "NumWorkers")
 		}
 	}
@@ -38,7 +45,7 @@ func adjustForceSendFields(clusterList *[]pipelines.PipelineCluster) {
 func Create(w *databricks.WorkspaceClient, ctx context.Context, d *schema.ResourceData, timeout time.Duration) error {
 	var createPipelineRequest createPipelineRequestStruct
 	common.DataToStructPointer(d, pipelineSchema, &createPipelineRequest)
-	adjustForceSendFields(&createPipelineRequest.Clusters)
+	adjustForceSendFields(&createPipelineRequest.Clusters, d)
 
 	createdPipeline, err := w.Pipelines.Create(ctx, createPipelineRequest.CreatePipeline)
 	if err != nil {
@@ -70,7 +77,7 @@ func Update(w *databricks.WorkspaceClient, ctx context.Context, d *schema.Resour
 	var updatePipelineRequest updatePipelineRequestStruct
 	common.DataToStructPointer(d, pipelineSchema, &updatePipelineRequest)
 	updatePipelineRequest.EditPipeline.PipelineId = d.Id()
-	adjustForceSendFields(&updatePipelineRequest.Clusters)
+	adjustForceSendFields(&updatePipelineRequest.Clusters, d)
 	err := w.Pipelines.Update(ctx, updatePipelineRequest.EditPipeline)
 	if err != nil {
 		return err

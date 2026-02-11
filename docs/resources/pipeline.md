@@ -76,6 +76,36 @@ resource "databricks_pipeline" "this" {
 }
 ```
 
+### Single-node cluster (num_workers = 0)
+
+To run the pipeline on a single-node cluster (driver only, no worker nodes):
+
+```hcl
+resource "databricks_pipeline" "single_node" {
+  name    = "Single-node pipeline"
+  catalog = "main"
+  schema  = "ldp_demo"
+
+  cluster {
+    label       = "default"
+    num_workers = 0
+    custom_tags = {
+      cluster_type = "default"
+    }
+  }
+
+  library {
+    notebook {
+      path = databricks_notebook.ldp_demo.id
+    }
+  }
+
+  continuous = false
+}
+```
+
+Optionally, you can set `spark_conf` with `spark.databricks.cluster.profile = "singleNode"` in the cluster block for full compatibility with Databricks single-node cluster behavior. For single-node configuration across cluster, job, and pipeline resources, see [Single-node clusters](../guides/single-node-clusters.md).
+
 ## Argument Reference
 
 The following arguments are supported:
@@ -88,7 +118,7 @@ The following arguments are supported:
 * `configuration` - An optional list of values to apply to the entire pipeline. Elements must be formatted as key:value pairs.
 * `library` blocks - Specifies pipeline code.
 * `root_path` - An optional string specifying the root path for this pipeline. This is used as the root directory when editing the pipeline in the Databricks user interface and it is added to `sys.path` when executing Python sources during pipeline execution.
-* `cluster` blocks - [Clusters](cluster.md) to run the pipeline. If none is specified, pipelines will automatically select a default cluster configuration for the pipeline. *Please note that Lakeflow Declarative Pipeline clusters are supporting only subset of attributes as described in [documentation](https://docs.databricks.com/api/workspace/pipelines/create#clusters).*  Also, note that `autoscale` block is extended with the `mode` parameter that controls the autoscaling algorithm (possible values are `ENHANCED` for new, enhanced autoscaling algorithm, or `LEGACY` for old algorithm).
+* `cluster` blocks - [Clusters](cluster.md) to run the pipeline. If none is specified, pipelines will automatically select a default cluster configuration for the pipeline. *Please note that Lakeflow Declarative Pipeline clusters are supporting only subset of attributes as described in [documentation](https://docs.databricks.com/api/workspace/pipelines/create#clusters).*  Also, note that `autoscale` block is extended with the `mode` parameter that controls the autoscaling algorithm (possible values are `ENHANCED` for new, enhanced autoscaling algorithm, or `LEGACY` for old algorithm). To use a single-node cluster (driver only, no workers), set `num_workers = 0` in the cluster block; you may optionally set `spark_conf` with `spark.databricks.cluster.profile = "singleNode"` for compatibility with Databricks single-node semantics.
 * `continuous` - A flag indicating whether to run the pipeline continuously. The default value is `false`.
 * `development` - A flag indicating whether to run the pipeline in development mode. The default value is `false`.
 * `photon` - A flag indicating whether to use Photon engine. The default value is `false`.
